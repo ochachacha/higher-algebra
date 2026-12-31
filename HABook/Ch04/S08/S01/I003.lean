@@ -7,6 +7,7 @@ import HigherAlgebra.MarkedSimplicialSet.AbsoluteEquivalences
 import HigherToposTheory.Chapter3.MarkedMappingOverPoint
 import HigherToposTheory.Chapter3.OppositeDiagramNotation
 import HigherToposTheory.Chapter2.LocallyCartesianFibrations
+import LeanFormalizations.Quasicategories.RightMappingComparison
 
 /-!
 # The ambient projection for HA 4.8.1.3
@@ -182,6 +183,52 @@ private theorem piCat_innerFibration : SSet.InnerFibration (piCat.{u}) := by
   exact SSet.innerFibrations.comp_mem _ _
     ((SSet.innerFibration_iff _).1 (simplicialNerveMap_innerFibration forget forget_fibration))
     (SSet.innerFibrations.of_isIso (discreteSimplicialNerveIso HigherAlgebra.FinitePointed.{u + 1}).inv)
+
+open LeanFormalizations.Quasicategories.RightMappingComparison in
+private theorem discreteNerveEdge_equiv {C : Type (u + 1)} [SmallCategory C] {x y : C}
+    (f : x ⟶ y) :
+    ∃ e : CoherentNerveEdge (C := discreteSimplicialCategory (Cat.of C)) x y,
+      e.val = SSet.yonedaEquiv.symm (ComposableArrows.mk₁ f) ≫
+          (discreteSimplicialNerveIso C).hom ∧ coherentNerveEdgeEquiv (C := discreteSimplicialCategory (Cat.of C)) x y e = f := by
+  let g : (Δ[1] : SSet.{u + 1}) ⟶ simplicialNerveFunctor.obj (discreteSimplicialCategory (Cat.of C)) :=
+    SSet.yonedaEquiv.symm (ComposableArrows.mk₁ f) ≫ (discreteSimplicialNerveIso C).hom
+  have hg : SSet.yonedaEquiv g = discreteNerveChain (ComposableArrows.mk₁ f) := by
+    exact (SSet.yonedaEquiv_comp _ _).trans
+      ((congrArg ((discreteSimplicialNerveIso C).hom.app _)
+        (SSet.yonedaEquiv.apply_symm_apply (ComposableArrows.mk₁ f))).trans
+        (congrArg (fun k ↦ k.app (op ⦋1⦌) (ComposableArrows.mk₁ f))
+          (discreteSimplicialNerveIso_hom C)))
+  have h0 : (SSet.yonedaEquiv g).obj coherentIntervalSource = x := by rw [hg]; rfl
+  have h1 : (SSet.yonedaEquiv g).obj coherentIntervalTarget = y := by rw [hg]; rfl
+  let e : CoherentNerveEdge (C := discreteSimplicialCategory (Cat.of C)) x y :=
+    ⟨g, (coherentNerveEdge_source g).trans h0, (coherentNerveEdge_target g).trans h1⟩
+  refine ⟨e, rfl, ?_⟩
+  refine (coherentNerveEdgeEquiv_apply e).trans ?_
+  change SSet.unitHomEquiv _ (coherentIntervalPathIso.hom ≫
+    homMap (SSet.yonedaEquiv g) h0 h1) = f
+  have eval (F : (simplicialNerveFunctor.obj (discreteSimplicialCategory (Cat.of C))) _⦋1⦌)
+      (hF : F = discreteNerveChain (ComposableArrows.mk₁ f))
+      (h0 : F.obj coherentIntervalSource = x) (h1 : F.obj coherentIntervalTarget = y) :
+      SSet.unitHomEquiv _ (coherentIntervalPathIso.hom ≫ homMap F h0 h1) = f := by
+    subst F
+    rfl
+  exact eval (SSet.yonedaEquiv g) hg h0 h1
+
+/-- The ambient projection reads the actual finite pointed map of the decoded operator edge. -/
+private theorem piCat_coherentNerveEdge {A B : Obj.{u}}
+    (e : CoherentNerveEdge (C := catOpSimp.{u}) A B) :
+    e.val ≫ piCat.{u} = SSet.yonedaEquiv.symm
+      (ComposableArrows.mk₁ (coherentNerveEdgeEquiv (C := catOpSimp.{u}) A B e).1) := by
+  obtain ⟨f, hf, hpoint⟩ := discreteNerveEdge_equiv (coherentNerveEdgeEquiv (C := catOpSimp.{u}) A B e).1
+  have he : e.map forget = f := by
+    refine (coherentNerveEdgeEquiv (C := discreteSimplicialCategory (Cat.of FinitePointed.{u + 1})) (forget.obj A) (forget.obj B)).injective ?_
+    exact (coherentNerveEdgeEquiv_naturality forget e).trans hpoint.symm
+  refine (Category.assoc e.val (simplicialNerveFunctor.map forget) _).symm.trans ?_
+  exact (congrArg (fun g ↦ g ≫ (discreteSimplicialNerveIso FinitePointed.{u + 1}).inv)
+    ((congrArg Subtype.val he).trans hf)).trans
+      ((Category.assoc _ _ _).trans
+        ((congrArg (fun k ↦ _ ≫ k) (Iso.hom_inv_id (discreteSimplicialNerveIso _))).trans
+          (Category.comp_id _)))
 
 /-- The inclusion of a subcomplex detected by its vertices and edges is an inner fibration
 once the permitted edges are closed under taking the long edge of a composition triangle. -/
