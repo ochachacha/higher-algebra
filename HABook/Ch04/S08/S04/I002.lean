@@ -10,6 +10,7 @@ import HigherAlgebra.Operad.SymmetricMonoidalSubcategory
 import HigherAlgebra.SimplicialSet.FullSubcomplexHomotopy
 import HigherToposTheory.Chapter2.CoherentNerveMappingVertices
 import HigherToposTheory.Chapter3.MarkedSharpEnrichment
+import HigherToposTheory.Chapter3.OppositeDiagramNotation
 import HigherToposTheory.Chapter5.FreeCocompletionUniqueness
 
 /-!
@@ -197,19 +198,6 @@ private theorem sharpVertexFunctor_eq {I : Type (u + 1)}
         rw [hz, ← SSet.yonedaEquiv_comp, Category.id_comp],
         SSet.yonedaEquiv_comp, Equiv.apply_symm_apply]
 
-private theorem naturalOverPoint_eq_equivalenceMarking (C : SSet.{u}) [C.Quasicategory] :
-    (MarkedSSet.naturalOverPoint C).left = equivalenceMarking C := by
-  let : (MarkedSSet.naturalOverPoint C).left.obj.Quasicategory := ‹C.Quasicategory›
-  apply eq_equivalenceMarking
-  intro e
-  let p := stdSimplex.isTerminalObj₀.from C
-  let a := Edge.mk' (SSet.yonedaEquiv e)
-  have h := (isCartesianEdge_iff_isIso_homMk_of_isTerminal p stdSimplex.isTerminalObj₀ a).trans
-    (isIso_homMk_iff_nonempty_invStruct a)
-  change HigherToposTheory.IsCartesianEdge p e ↔ Nonempty a.InvStruct
-  have he : SSet.yonedaEquiv.symm a.edge = e := SSet.yonedaEquiv.symm_apply_apply e
-  exact (iff_of_eq (congrArg (HigherToposTheory.IsCartesianEdge p) he.symm)).trans h
-
 set_option maxHeartbeats 1000000 in
 private theorem kanComplex_colimitMulSubcomplex (𝒦 : ObjectProperty SSet.{u})
     (I : Type (u + 1)) (X : I → ColimitQuasicategory 𝒦) (Y : ColimitQuasicategory 𝒦) :
@@ -218,7 +206,7 @@ private theorem kanComplex_colimitMulSubcomplex (𝒦 : ObjectProperty SSet.{u})
   let B := smallQuasicategoryMarkedValue (cqVal Y)
   let : B.obj.Quasicategory := (quasicategory_ulift_iff Y.1.1).2 Y.1.2
   have hB : B = equivalenceMarking B.obj :=
-    naturalOverPoint_eq_equivalenceMarking B.obj
+    eq_equivalenceMarking B MarkedSSet.mem_naturalQuasicategory_marked_iff
   let : (MarkedSSet.sharpMap A B : SSet.{u + 1}).KanComplex :=
     hB.symm ▸ kanComplex_sharpMap_equivalenceMarking A B.obj
   apply HigherAlgebra.SimplicialSet.kanComplex_fullSubcategory
