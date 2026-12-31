@@ -45,6 +45,9 @@ reviewed projection is an ∞-operad, and a coCartesian fibration structure
 on that projection supplies the binary tensor functor.
 For accessibility, we construct small subquasicategories closed under
 chosen colimit cones and the boundary fillers witnessing their universality.
+The stages give an ambient filtered colimit. The full subcategory on bounded
+objects is essentially small, giving a criterion for presentability of the
+restricted nerve.
 -/
 
 public section
@@ -291,9 +294,7 @@ theorem catInfinityColimit_existsTensorFunctor (𝒦 : ObjectProperty SSet.{u})
     (nerve.edgeMk (toOneFin (FinitePointed.obj.{u + 1} 2)))
   exact ⟨G, (tensorFunctorComparison _ _ _ G).2 hG⟩
 
-open LeanFormalizations.Quasicategories (IsKappaSmall)
-
-open LeanFormalizations.Quasicategories (isCardinalPresentable_of_isKappaSmall)
+open LeanFormalizations.Quasicategories (IsKappaSmall isCardinalPresentable_of_isKappaSmall)
 open scoped CategoryTheory.Prod
 
 namespace ColimitExhaustion
@@ -643,7 +644,6 @@ theorem exists_ambient_colimit {I : Type u} (K : I → SSet.{u}) :
         fun _ _ h ↦ h)) (fun B ↦ B.property.2.1) hc
     exact ⟨q, hq, ha, hb⟩
 
-
 private noncomputable abbrev arrow {𝒦 : ObjectProperty SSet.{u}}
     (A B : catInfinityColimitSimplicial 𝒦) (f : A.1.1 ⟶ B.1.1)
     (hf : PreservesColimitsIndexedBy 𝒦 f) :
@@ -719,7 +719,6 @@ theorem essentiallySmall_boundedObjects (𝒦 : ObjectProperty SSet.{u}) {τ : C
   obtain ⟨f⟩ := i.property.choose_spec
   exact ⟨i, Quotient.sound (vertex_iso (rep i) A (f.symm ≪≫ e))⟩
 
-
 /-- It suffices to establish compactness and generation in the restricted
 nerve. The essentially small full subcategory can be replaced by an actual
 small model without changing the resulting colimit objects. -/
@@ -760,6 +759,58 @@ theorem presentable_of_bounded_generation (𝒦 : ObjectProperty SSet.{u}) {τ :
   have h := hir.comp_left d
   erw [Category.comp_id] at h
   simpa only [Category.assoc] using h.comp_right P.ι
+
+private theorem underlying_vertex (𝒦 : ObjectProperty SSet.{u}) (x : (catInfinityColimit 𝒦) _⦋0⦌) :
+    catInfinity.vertexEquiv ((catInfinityColimitToCatInfinity 𝒦).app _ x) =
+      (coherentNerveVertexEquiv (catInfinityColimitSimplicial 𝒦) x).1 :=
+  coherentNerveVertexEquiv_naturality (catInfinityColimitSimplicialToCatInfinity 𝒦) x
+
+private theorem bounded_of_underlying {𝒦 : ObjectProperty SSet.{u}} {τ : Cardinal.{u}}
+    (x : (catInfinityColimit 𝒦) _⦋0⦌)
+    (hx : IsKappaSmall (catInfinity.vertexEquiv
+      ((catInfinityColimitToCatInfinity 𝒦).app _ x)).1 τ) :
+    x ∈ (boundedObjects 𝒦 τ).obj (op ⦋0⦌) := by
+  rw [underlying_vertex] at hx
+  let D := catInfinityColimitSimplicial 𝒦
+  rw [boundedObjects, mem_fullSubcategory_obj_zero]
+  refine ⟨coherentNerveVertexEquiv D x, hx, congrArg HomotopyCategory.mk ?_⟩
+  apply (simplicialNerveVertexEquiv (ForgetEnrichment SSet.{u + 1} D)).injective
+  rw [simplicialNerveVertex, Equiv.apply_symm_apply]
+  exact congrArg (ForgetEnrichment.of SSet.{u + 1}) (coherentNerveVertexEquiv_eval x).symm
+
+/-- A lifted colimit cone can be checked on its ambient apex and ambient
+stage objects. No separate factorization through the small model is needed. -/
+theorem presentable_of_lifted_colimits (𝒦 : ObjectProperty SSet.{u}) {τ : Cardinal.{u}}
+    (hτ : τ.IsRegular)
+    (hcol : PresheafAmbient.AdmitsSmallColimits.{u, u + 1} (catInfinityColimit 𝒦))
+    (hcompact : ∀ x : (boundedObjects 𝒦 τ).toSSet _⦋0⦌,
+      IsKappaCompactObject.{u + 1, u, u} τ ((boundedObjects 𝒦 τ).ι.app _ x))
+    (hlift : ∀ C : ColimitQuasicategory 𝒦,
+      ∃ (J : SSet.{u + 1}) (_ : FunctorToTypes.Small.{u} J) (_ : IsKappaFiltered J τ)
+        (r : simplicialRightCone J ⟶ catInfinityColimit 𝒦),
+        IsColimitDiagram r ∧
+        simplicialRightConePoint.app J ≫ r ≫ catInfinityColimitToCatInfinity 𝒦 =
+          SSet.const (catInfinity.vertexEquiv.symm C.1) ∧
+        ∀ k : J _⦋0⦌, IsKappaSmall (catInfinity.vertexEquiv
+          ((simplicialRightConeDiagram.app J ≫ r ≫ catInfinityColimitToCatInfinity 𝒦).app _ k)).1 τ) :
+    IsPresentableQuasicategory.{u, u + 1} (catInfinityColimit 𝒦) := by
+  apply presentable_of_bounded_generation 𝒦 hτ hcol hcompact
+  intro x
+  let D := catInfinityColimitSimplicial 𝒦
+  let C := coherentNerveVertexEquiv D x
+  obtain ⟨J, hs, hf, r, hr, ha, hb⟩ := hlift C
+  refine ⟨J, hs, hf, r, hr, ?_, ?_⟩
+  · apply range_le_fullSubcategory_of_vertices
+    intro k
+    exact (mem_fullSubcategory_obj_zero _ _).1
+      (bounded_of_underlying ((simplicialRightConeDiagram.app J ≫ r).app _ k) (hb k))
+  · apply (coherentNerveVertexEquiv D).injective
+    apply Subtype.ext
+    change (coherentNerveVertexEquiv D (colimitConeApex r)).1 = C.1
+    refine (underlying_vertex 𝒦 (colimitConeApex r)).symm.trans ?_
+    have h := congrArg SSet.yonedaEquiv ha
+    rw [← Category.assoc, SSet.yonedaEquiv_comp, SSet.yonedaEquiv_const] at h
+    exact (congrArg catInfinity.vertexEquiv h).trans (Equiv.apply_symm_apply _ _)
 
 end ColimitExhaustion
 
