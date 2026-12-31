@@ -11,6 +11,10 @@ import all HigherToposTheory.Chapter5.LiteralColimitPreservingPresentability
 import all HigherToposTheory.Chapter6.CompactObjectsEssentiallySmall
 import HigherToposTheory.Chapter5.AccessibleFunctorQuasicategories
 import HigherToposTheory.Chapter5.CompactEssentiallySmall
+import HigherToposTheory.Chapter5.AccessibleCompactRestriction
+import HigherToposTheory.Chapter5.SiftedPresheafGeneration
+import HigherToposTheory.Chapter4.FullSubcategoryFactorization
+import LeanFormalizations.Quasicategories.CategoricalInverses
 import LeanFormalizations.Quasicategories.FilteredUniverseTransfer
 import HigherAlgebra.ColoredOperad.Simplicial.InfinityOperad
 import HigherAlgebra.MarkedSimplicialSet.AbsoluteEquivalences
@@ -714,6 +718,48 @@ theorem essentiallySmall_boundedObjects (𝒦 : ObjectProperty SSet.{u}) {τ : C
   let i : codes := ⟨s, A, ⟨e⟩⟩
   obtain ⟨f⟩ := i.property.choose_spec
   exact ⟨i, Quotient.sound (vertex_iso (rep i) A (f.symm ≪≫ e))⟩
+
+
+/-- It suffices to establish compactness and generation in the restricted
+nerve. The essentially small full subcategory can be replaced by an actual
+small model without changing the resulting colimit objects. -/
+theorem presentable_of_bounded_generation (𝒦 : ObjectProperty SSet.{u}) {τ : Cardinal.{u}}
+    (hτ : τ.IsRegular)
+    (hcol : PresheafAmbient.AdmitsSmallColimits.{u, u + 1} (catInfinityColimit 𝒦))
+    (hcompact : ∀ x : (boundedObjects 𝒦 τ).toSSet _⦋0⦌,
+      IsKappaCompactObject.{u + 1, u, u} τ ((boundedObjects 𝒦 τ).ι.app _ x))
+    (hgen : ∀ x : (catInfinityColimit 𝒦) _⦋0⦌,
+      ∃ (J : SSet.{u + 1}) (_ : FunctorToTypes.Small.{u} J) (_ : IsKappaFiltered J τ)
+        (q : simplicialRightCone J ⟶ catInfinityColimit 𝒦),
+        IsColimitDiagram q ∧ Subcomplex.range (simplicialRightConeDiagram.app J ≫ q) ≤
+          boundedObjects 𝒦 τ ∧ colimitConeApex q = x) :
+    IsPresentableQuasicategory.{u, u + 1} (catInfinityColimit 𝒦) := by
+  let X := catInfinityColimit 𝒦
+  let P := boundedObjects 𝒦 τ
+  let : X.Quasicategory := quasicategory_catInfinityColimit 𝒦
+  let : P.toSSet.Quasicategory := fullSubcategory_quasicategory _
+  obtain ⟨M, hs, hM, g, hg⟩ := essentiallySmall_boundedObjects 𝒦 hτ
+  let : M.Quasicategory := hM
+  obtain ⟨r, -, hr⟩ := (categoricalEquivalences_iff_exists_inverse g).1 hg
+  have hir : AreHomotopic (r ≫ g) (𝟙 P.toSSet) :=
+    (areHomotopic_iff_functionSpaceIsoClass_eq _ _).2 hr
+  have hf : HasSmallKappaFilteredColimits.{u + 1, u, u} X τ :=
+    ⟨inferInstance, hτ, fun {_} _ _ d ↦ hcol d⟩
+  refine ⟨⟨catInfinityColimit_isLocallySmall 𝒦, τ, hf, M, hM, hs, g ≫ P.ι,
+    AccessibleLocalization.isFullyFaithful_comp
+      (AccessibleLocalization.isFullyFaithful_of_categoricalEquivalences hg)
+      (isFullyFaithful_fullSubcategory_ι _), fun m ↦ hcompact (g.app _ m), ?_⟩, hcol⟩
+  intro x
+  obtain ⟨J, hJ, hfilter, q, hq, hle, rfl⟩ := hgen x
+  let d := Subcomplex.lift (simplicialRightConeDiagram.app J ≫ q) hle
+  have hd : d ≫ P.ι = simplicialRightConeDiagram.app J ≫ q := Subcomplex.lift_ι _ _
+  obtain ⟨c, hc, hc'⟩ := hf.exists_colimit hfilter ((d ≫ r) ≫ g ≫ P.ι)
+  refine ⟨J, hJ, hfilter, d ≫ r, c, hc, hc', ?_⟩
+  apply IsColimitDiagram.nonempty_apex_iso hc' hq
+  rw [hc, Category.assoc, ← hd]
+  have h := hir.comp_left d
+  erw [Category.comp_id] at h
+  simpa only [Category.assoc] using h.comp_right P.ι
 
 end ColimitExhaustion
 
