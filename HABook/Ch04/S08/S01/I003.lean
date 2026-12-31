@@ -6,6 +6,7 @@ import HigherToposTheory.Chapter1.SimplicialNerveFibrations
 import HigherAlgebra.MarkedSimplicialSet.AbsoluteEquivalences
 import HigherToposTheory.Chapter3.MarkedMappingOverPoint
 import HigherToposTheory.Chapter3.OppositeDiagramNotation
+import HigherToposTheory.Chapter2.LocallyCartesianFibrations
 
 /-!
 # The ambient projection for HA 4.8.1.3
@@ -18,7 +19,8 @@ property of its nerve.
 -/
 
 open CategoryTheory EnrichedCategory HigherAlgebra HigherToposTheory
-  HomotopicalAlgebra MonoidalCategory Opposite SSet SSet.modelCategoryQuillen
+  HomotopicalAlgebra Limits MonoidalCategory Opposite SSet SSet.modelCategoryQuillen
+open CartesianMonoidalCategory (fst snd lift)
 open HigherToposTheory.MarkedSSet
 open scoped Simplicial
 
@@ -180,6 +182,101 @@ private theorem piCat_innerFibration : SSet.InnerFibration (piCat.{u}) := by
   exact SSet.innerFibrations.comp_mem _ _
     ((SSet.innerFibration_iff _).1 (simplicialNerveMap_innerFibration forget forget_fibration))
     (SSet.innerFibrations.of_isIso (discreteSimplicialNerveIso HigherAlgebra.FinitePointed.{u + 1}).inv)
+
+/-- The inclusion of a subcomplex detected by its vertices and edges is an inner fibration
+once the permitted edges are closed under taking the long edge of a composition triangle. -/
+private theorem innerFibration_of_vertices_edges {X : SSet.{u}} (M : X.Subcomplex)
+    (detect : ∀ (n : ℕ) (l : (Δ[n] : SSet.{u}) ⟶ X),
+      (∀ a : (Δ[0] : SSet.{u}) ⟶ Δ[n], SSet.yonedaEquiv (a ≫ l) ∈ M.obj (op ⦋0⦌)) →
+      (∀ a : (Δ[1] : SSet.{u}) ⟶ Δ[n], SSet.yonedaEquiv (a ≫ l) ∈ M.obj (op ⦋1⦌)) →
+      SSet.yonedaEquiv l ∈ M.obj (op ⦋n⦌))
+    (comp : ∀ l : (Δ[2] : SSet.{u}) ⟶ X,
+      SSet.yonedaEquiv (stdSimplex.δ 2 ≫ l) ∈ M.obj (op ⦋1⦌) →
+      SSet.yonedaEquiv (stdSimplex.δ 0 ≫ l) ∈ M.obj (op ⦋1⦌) →
+      SSet.yonedaEquiv (stdSimplex.δ 1 ≫ l) ∈ M.obj (op ⦋1⦌)) :
+    SSet.InnerFibration M.ι := by
+  refine ⟨fun _ _ j hj ↦ ?_⟩
+  obtain @⟨n, i, h0, hn⟩ := hj
+  refine ⟨fun {d l} sq ↦ ?_⟩
+  have cover {r : ℕ} (a : (Δ[r] : SSet.{u}) ⟶ Δ[n + 2])
+      (ha : Subcomplex.range a ≤ horn (n + 2) i) :
+      SSet.yonedaEquiv (a ≫ l) ∈ M.obj (op ⦋r⦌) := by
+    rw [← Subcomplex.lift_ι a ha, Category.assoc, ← sq.w, ← Category.assoc,
+      ← Subcomplex.yonedaEquiv_coe]
+    exact (SSet.yonedaEquiv (Subcomplex.lift a ha ≫ d)).property
+  have smallCover {r : ℕ} (hr : r + 1 < n + 2)
+      (a : (Δ[r] : SSet.{u}) ⟶ Δ[n + 2]) :
+      SSet.yonedaEquiv (a ≫ l) ∈ M.obj (op ⦋r⦌) := by
+    apply cover a
+    rw [Subcomplex.range_eq_ofSimplex, Subcomplex.ofSimplex_le_iff, horn_obj_eq_univ i r hr]
+    trivial
+  have faces : ∀ a : (Δ[1] : SSet.{u}) ⟶ Δ[n + 2],
+      SSet.yonedaEquiv (a ≫ l) ∈ M.obj (op ⦋1⦌) := by
+    intro a
+    cases n with
+    | zero =>
+        have hi : i = 1 := by
+          have hpos : 0 < i.val := h0
+          have hlt : i.val < 2 := hn
+          apply Fin.ext
+          change i.val = 1
+          omega
+        subst i
+        have side (j : Fin 3) (hj : j ≠ 1) :
+            SSet.yonedaEquiv (stdSimplex.δ j ≫ l) ∈ M.obj (op ⦋1⦌) := by
+          rw [← horn.ι_ι 1 j hj, Category.assoc, ← sq.w, ← Category.assoc,
+            ← Subcomplex.yonedaEquiv_coe]
+          exact (SSet.yonedaEquiv (horn.ι 1 j hj ≫ d)).property
+        rcases stdSimplex_two_edge_cases a with h | rfl | rfl | rfl
+        · rw [stdSimplex_edge_eq_of_apply_eq a h, Category.assoc, Category.assoc]
+          rw [stdSimplex.yonedaEquiv_σ_comp]
+          exact M.map _ (smallCover (by decide) (stdSimplex.δ 0 ≫ a))
+        · exact side 0 (by decide)
+        · exact comp l (side 2 (by decide)) (side 0 (by decide))
+        · exact side 2 (by decide)
+    | succ n =>
+        exact smallCover (by omega) a
+  let hl := detect _ l (smallCover (by omega)) faces
+  have hRange : Subcomplex.range l ≤ M := by
+    rw [Subcomplex.range_eq_ofSimplex, Subcomplex.ofSimplex_le_iff]
+    exact hl
+  refine ⟨⟨Subcomplex.lift l hRange, ?_, Subcomplex.lift_ι _ _⟩⟩
+  rw [← cancel_mono M.ι, Category.assoc, Subcomplex.lift_ι]
+  exact sq.w.symm
+
+/-- The projection on a fiber over a point of the second base factor, as used in HA 4.8.1.4. -/
+private theorem pointFiber_isCocartesianFibration {X S B : SSet.{u}}
+    (p : X ⟶ S ⊗ B) (b : (Δ[0] : SSet.{u}) ⟶ B) (hp : IsCocartesianFibration p) :
+    IsCocartesianFibration (pullback.fst (p ≫ snd S B) b ≫ p ≫ fst S B) := by
+  let toPoint := stdSimplex.isTerminalObj₀.from S
+  let bottom : S ⟶ S ⊗ B := lift (𝟙 S) (toPoint ≫ b)
+  have bot : IsPullback bottom toPoint (snd S B) b := by
+    refine IsPullback.of_isLimit' ⟨by simp [bottom]⟩ ?_
+    refine PullbackCone.IsLimit.mk _ (fun s ↦ s.fst ≫ fst S B) ?_ ?_ ?_
+    · intro s
+      have h : s.fst ≫ fst S B ≫ toPoint = s.snd :=
+        stdSimplex.isTerminalObj₀.hom_ext _ _
+      apply CartesianMonoidalCategory.hom_ext
+      · simp [bottom]
+      · simpa [bottom, Category.assoc, ← h] using s.condition.symm
+    · intro s
+      exact stdSimplex.isTerminalObj₀.hom_ext _ _
+    · intro s m hm _
+      simpa [bottom, Category.assoc] using congrArg (fun f ↦ f ≫ fst S B) hm
+  have original := IsPullback.of_hasPullback (p ≫ snd S B) b
+  have v : (pullback.fst (p ≫ snd S B) b ≫ p ≫ fst S B) ≫ toPoint =
+      pullback.snd (p ≫ snd S B) b := stdSimplex.isTerminalObj₀.hom_ext _ _
+  have rect : IsPullback (pullback.fst (p ≫ snd S B) b)
+      ((pullback.fst (p ≫ snd S B) b ≫ p ≫ fst S B) ≫ toPoint) (p ≫ snd S B) b := v ▸ original
+  apply isCocartesianFibration_of_isPullback
+    (q := pullback.fst (p ≫ snd S B) b) (g := bottom) (p := p) ?_ hp
+  refine rect.of_bot ?_ bot
+  apply CartesianMonoidalCategory.hom_ext
+  · simp [bottom, Category.assoc]
+  · simp only [Category.assoc, bottom, CartesianMonoidalCategory.lift_snd]
+    calc
+      _ = pullback.snd (p ≫ snd S B) b ≫ b := original.w
+      _ = _ := by rw [← v]; simp only [Category.assoc]
 
 end
 
