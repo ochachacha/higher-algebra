@@ -4,6 +4,11 @@ public import HASpec.Ch04.S08.S04.I002
 public import HigherAlgebra.Operad.InfinityOperad
 public import HigherToposTheory.Chapter5.SmallFilteredPosets
 public import HigherToposTheory.Chapter5.FilteredStageUnion
+public import HigherToposTheory.Chapter1.SimplicialNerveHomotopyCategory
+import all HigherToposTheory.Chapter5.CocompletionInclusionAdjoint
+import all HigherToposTheory.Chapter5.PresheafPresentability
+import all HigherToposTheory.Chapter5.LiteralColimitPreservingPresentability
+import all HigherToposTheory.Chapter6.CompactObjectsEssentiallySmall
 import HigherToposTheory.Chapter5.AccessibleFunctorQuasicategories
 import HigherToposTheory.Chapter5.CompactEssentiallySmall
 import LeanFormalizations.Quasicategories.FilteredUniverseTransfer
@@ -633,6 +638,82 @@ theorem exists_ambient_colimit {I : Type u} (K : I → SSet.{u}) :
       (subcomplexUnionDiagram (show Monotone (fun B : Stage C.1.1 K τ ↦ B.val) from
         fun _ _ h ↦ h)) (fun B ↦ B.property.2.1) hc
     exact ⟨q, hq, ha, hb⟩
+
+
+private noncomputable abbrev arrow {𝒦 : ObjectProperty SSet.{u}}
+    (A B : catInfinityColimitSimplicial 𝒦) (f : A.1.1 ⟶ B.1.1)
+    (hf : PreservesColimitsIndexedBy 𝒦 f) :
+    ForgetEnrichment.of SSet.{u + 1} A ⟶ ForgetEnrichment.of SSet.{u + 1} B :=
+  ForgetEnrichment.homOf SSet.{u + 1}
+    (colimitPreservingPoint (C := A.1) (D := B.1) f hf :
+      𝟙_ SSet.{u + 1} ⟶ (A ⟶[SSet.{u + 1}] B))
+
+private theorem arrow_inverse {𝒦 : ObjectProperty SSet.{u}}
+    (A B : catInfinityColimitSimplicial 𝒦) (f : A.1.1 ⟶ B.1.1) (g : B.1.1 ⟶ A.1.1)
+    (hf : PreservesColimitsIndexedBy 𝒦 f) (hg : PreservesColimitsIndexedBy 𝒦 g)
+    (h : f ≫ g = 𝟙 _) : arrow A B f hf ≫ arrow B A g hg = 𝟙 _ := by
+  unfold arrow
+  erw [← ForgetEnrichment.homOf_comp, ← ForgetEnrichment.homOf_eId]
+  apply congrArg (fun p : 𝟙_ SSet.{u + 1} ⟶ (A ⟶[SSet.{u + 1}] A) ↦
+    ForgetEnrichment.homOf SSet.{u + 1} (X := A) (Y := A) p)
+  apply (cancel_mono (colimitPreservingHom 𝒦 A.1 A.1).ι).1
+  erw [Category.assoc (λ_ (𝟙_ SSet.{u + 1})).inv, Category.assoc (_ ⊗ₘ _)]
+  erw [eComp_colimitQuasicategory_ι 𝒦 A B A,
+    tensorHom_comp_tensorHom_assoc, colimitPreservingPoint_ι, colimitPreservingPoint_ι,
+    ← catInfinity.homPointEquiv_comp, h, catInfinity.homPointEquiv_id, eId_colimitQuasicategory_ι]
+
+private noncomputable abbrev vertex {𝒦 : ObjectProperty SSet.{u}}
+    (A : catInfinityColimitSimplicial 𝒦) : (catInfinityColimit 𝒦) _⦋0⦌ :=
+  simplicialNerveVertex (ForgetEnrichment.of SSet.{u + 1} A)
+
+private theorem vertex_iso {𝒦 : ObjectProperty SSet.{u}}
+    (A B : catInfinityColimitSimplicial 𝒦) (e : A.1.1 ≅ B.1.1) :
+    Nonempty (HomotopyCategory.mk (vertex A) ≅ HomotopyCategory.mk (vertex B)) := by
+  let : A.1.1.Quasicategory := A.1.2
+  let : B.1.1.Quasicategory := B.1.2
+  have hf := PreservesColimitsIndexedBy.of_categoricalEquivalences 𝒦
+    (SSet.categoricalEquivalences.of_isIso e.hom)
+  have hg := PreservesColimitsIndexedBy.of_categoricalEquivalences 𝒦
+    (SSet.categoricalEquivalences.of_isIso e.inv)
+  refine ⟨⟨HomotopyCategory.homMk (simplicialNerveEdge (arrow A B e.hom hf)),
+    HomotopyCategory.homMk (simplicialNerveEdge (arrow B A e.inv hg)), ?_, ?_⟩⟩
+  · erw [homMk_simplicialNerveEdge_comp, arrow_inverse A B _ _ hf hg e.hom_inv_id,
+      simplicialNerveEdge_id]
+    exact HomotopyCategory.homMk_id _
+  · erw [homMk_simplicialNerveEdge_comp, arrow_inverse B A _ _ hg hf e.inv_hom_id,
+      simplicialNerveEdge_id]
+    exact HomotopyCategory.homMk_id _
+
+/-- The full subcategory on the τ-small objects used in HA 4.8.4.2. -/
+@[expose] noncomputable def boundedObjects (𝒦 : ObjectProperty SSet.{u}) (τ : Cardinal.{u}) :
+    (catInfinityColimit 𝒦).Subcomplex :=
+  fullSubcategory (catInfinityColimit 𝒦) fun x ↦
+    ∃ A : catInfinityColimitSimplicial 𝒦, IsKappaSmall A.1.1 τ ∧
+      x = HomotopyCategory.mk (simplicialNerveVertex (ForgetEnrichment.of SSet.{u + 1} A))
+
+/-- The bounded objects form an essentially small full subcategory. A code
+for the underlying simplicial set determines at most one isomorphism class
+in the restricted nerve, since both directions of an isomorphism preserve
+the specified colimits. -/
+theorem essentiallySmall_boundedObjects (𝒦 : ObjectProperty SSet.{u}) {τ : Cardinal.{u}}
+    (hτ : τ.IsRegular) :
+    IsEssentiallySmallQuasicategory.{u} (boundedObjects 𝒦 τ).toSSet := by
+  let : (catInfinityColimit 𝒦).Quasicategory := quasicategory_catInfinityColimit 𝒦
+  unfold boundedObjects
+  refine essentiallySmall_of_small_objectClasses
+    (fun x y _ _ ↦ catInfinityColimit_isLocallySmall 𝒦 x y) ?_
+  let codes := {s : SmallSSetData τ // ∃ A : catInfinityColimitSimplicial 𝒦,
+    Nonempty (s.toSSet ≅ A.1.1)}
+  let rep (s : codes) := s.property.choose
+  let cls (s : codes) := Quotient.mk (isIsomorphicSetoid (catInfinityColimit 𝒦).HomotopyCategory)
+    (HomotopyCategory.mk (vertex (rep s)))
+  refine small_subset (s := Set.range cls) ?_
+  rintro _ ⟨_, ⟨A, hA, rfl⟩, rfl⟩
+  obtain ⟨s, e, -⟩ := LiteralColimitPreservingPresentability.exists_smallSSetData_iso
+    (J := A.1.1) hτ hA
+  let i : codes := ⟨s, A, ⟨e⟩⟩
+  obtain ⟨f⟩ := i.property.choose_spec
+  exact ⟨i, Quotient.sound (vertex_iso (rep i) A (f.symm ≪≫ e))⟩
 
 end ColimitExhaustion
 
