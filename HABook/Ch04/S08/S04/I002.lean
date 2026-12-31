@@ -547,6 +547,59 @@ theorem exists_filtered_exhaustion {I : Type u} (K : I → SSet.{u}) :
       ((congrArg (fun v : simplicialRightCone (K i) ⟶ C ↦ IsColimitDiagram v) hr).mpr hq))
     exact (congrArg (fun v : simplicialRightCone (K i) ⟶ C ↦ IsColimitDiagram (v ≫ F)) hr).mp hc
 
+/-- Restrict an ambient mapping simplex along a stage inclusion. -/
+noncomputable abbrev restrictHom {I : Type u} {K : I → SSet.{u}} {τ : Cardinal.{u}}
+    (C D : SmallQuasicategory.{u}) (B : Stage C.1 K τ) :
+    (C ⟶[SSet.{u + 1}] D) ⟶
+      ((⟨B.val.toSSet, B.property.2.1⟩ : SmallQuasicategory.{u}) ⟶[SSet.{u + 1}] D) :=
+  let A : SmallQuasicategory.{u} := ⟨B.val.toSSet, B.property.2.1⟩
+  eHomWhiskerRight SSet.{u + 1}
+    (ForgetEnrichment.homOf SSet.{u + 1} (catInfinity.homPointEquiv A C B.val.ι))
+    (ForgetEnrichment.of SSet.{u + 1} D)
+
+private theorem restrictHom_vertex {I : Type u} {K : I → SSet.{u}} {τ : Cardinal.{u}}
+    (C D : SmallQuasicategory.{u}) (B : Stage C.1 K τ)
+    (v : (C ⟶[SSet.{u + 1}] D) _⦋0⦌) :
+    catInfinity.homVertexEquiv ⟨B.val.toSSet, B.property.2.1⟩ D
+      ((restrictHom C D B).app (op ⦋0⦌) v) =
+        B.val.ι ≫ catInfinity.homVertexEquiv C D v := by
+  let A : SmallQuasicategory.{u} := ⟨B.val.toSSet, B.property.2.1⟩
+  apply (catInfinity.homVertexEquiv A D).symm.injective
+  rw [Equiv.symm_apply_apply, ← catInfinity.homVertexEquiv_symm_comp, Equiv.symm_apply_apply]
+  rfl
+
+private theorem range_hom_iff {T : SSet.{u + 1}} (𝒦 : ObjectProperty SSet.{u})
+    (C D : SmallQuasicategory.{u}) (f : T ⟶ (C ⟶[SSet.{u + 1}] D)) :
+    Subcomplex.range f ≤ colimitPreservingHom 𝒦 C D ↔
+      ∀ x : T _⦋0⦌, PreservesColimitsIndexedBy 𝒦
+        (catInfinity.homVertexEquiv C D (f.app (op ⦋0⦌) x)) :=
+  ⟨fun h x ↦ (mem_colimitPreservingHom_zero 𝒦 C D _).1 (h _ ⟨x, rfl⟩),
+    fun h ↦ range_le_fullSubcategory_of_vertices _ f h⟩
+
+/-- The restriction test holds for entire families in the enriched Hom.
+Thus the restricted mapping subcomplex is cut out by the stage restrictions. -/
+theorem exists_enriched_exhaustion {I : Type u} (K : I → SSet.{u}) :
+    ∃ τ : Cardinal.{u}, ∃ _ : Fact τ.IsRegular, ∀ (C : SmallQuasicategory.{u}),
+      AdmitsColimitsIndexedBy (fun L ↦ ∃ i, L = K i) C.1 →
+      IsCardinalFiltered (Stage C.1 K τ) τ ∧
+      Nonempty (IsColimit (subcomplexUnionCocone
+        (show Monotone (fun B : Stage C.1 K τ ↦ B.val) from fun _ _ h ↦ h))) ∧
+      ∀ (D : SmallQuasicategory.{u}) {T : SSet.{u + 1}} (f : T ⟶ (C ⟶[SSet.{u + 1}] D)),
+        Subcomplex.range f ≤ colimitPreservingHom (fun L ↦ ∃ i, L = K i) C D ↔
+        ∀ B : Stage C.1 K τ, Subcomplex.range (f ≫ restrictHom C D B) ≤
+          colimitPreservingHom (fun L ↦ ∃ i, L = K i) ⟨B.val.toSSet, B.property.2.1⟩ D := by
+  obtain ⟨τ, hτ, h⟩ := exists_filtered_exhaustion K
+  refine ⟨τ, hτ, fun C hC ↦ ?_⟩
+  let : C.1.Quasicategory := C.2
+  obtain ⟨hf, hc, ht⟩ := h C.1 hC
+  refine ⟨hf, hc, fun D T f ↦ ?_⟩
+  have compare (B : Stage C.1 K τ) (x : T _⦋0⦌) :=
+    congrArg (fun v : B.val.toSSet ⟶ D.1 ↦ PreservesColimitsIndexedBy (fun L ↦ ∃ i, L = K i) v)
+      (restrictHom_vertex C D B (f.app (op ⦋0⦌) x))
+  simp only [range_hom_iff]
+  exact ⟨fun h B x ↦ (compare B x).mpr ((ht _).1 (h x) B),
+    fun h x ↦ (ht _).2 fun B ↦ (compare B x).mp (h B x)⟩
+
 end ColimitExhaustion
 
 end HABook
