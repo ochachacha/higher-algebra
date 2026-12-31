@@ -5,6 +5,8 @@ public import HigherAlgebra.Operad.InfinityOperad
 public import HigherToposTheory.Chapter5.SmallFilteredPosets
 public import HigherToposTheory.Chapter5.FilteredStageUnion
 import HigherToposTheory.Chapter5.AccessibleFunctorQuasicategories
+import HigherToposTheory.Chapter5.CompactEssentiallySmall
+import LeanFormalizations.Quasicategories.FilteredUniverseTransfer
 import HigherAlgebra.ColoredOperad.Simplicial.InfinityOperad
 import HigherAlgebra.MarkedSimplicialSet.AbsoluteEquivalences
 import HigherAlgebra.Operad.Examples
@@ -599,6 +601,38 @@ theorem exists_enriched_exhaustion {I : Type u} (K : I → SSet.{u}) :
   simp only [range_hom_iff]
   exact ⟨fun h B x ↦ (compare B x).mpr ((ht _).1 (h x) B),
     fun h x ↦ (ht _).2 fun B ↦ (compare B x).mp (h B x)⟩
+
+/-- The ambient part of the exhaustion in HA 4.8.4.2. The strict filtered
+colimit theorem identifies the apex and each stage of the cone in Cat∞.
+The mapping test uses the actual inclusions of those stages. -/
+theorem exists_ambient_colimit {I : Type u} (K : I → SSet.{u}) :
+    ∃ τ : Cardinal.{u}, τ.IsRegular ∧
+    ∀ C : ColimitQuasicategory (fun L ↦ ∃ i, L = K i),
+      let J := (SSet.uliftFunctor.{u + 1, u}).obj (nerve (Stage C.1.1 K τ))
+      FunctorToTypes.Small.{u} J ∧ IsKappaFiltered J τ ∧
+      (∃ q : simplicialRightCone J ⟶ catInfinity.{u}, IsColimitDiagram q ∧
+        simplicialRightConePoint.app J ≫ q = SSet.const (catInfinity.vertexEquiv.symm C.1) ∧
+        ∀ B : Stage C.1.1 K τ, catInfinity.vertexEquiv
+          ((simplicialRightConeDiagram.app J ≫ q).app (op ⦋0⦌) (ULift.up (nerveEquiv.symm B))) =
+            ⟨B.val.toSSet, B.property.2.1⟩) ∧
+      ∀ (D : SmallQuasicategory.{u}) {T : SSet.{u + 1}} (f : T ⟶ (C.1 ⟶[SSet.{u + 1}] D)),
+        Subcomplex.range f ≤ colimitPreservingHom (fun L ↦ ∃ i, L = K i) C.1 D ↔
+        ∀ B : Stage C.1.1 K τ, Subcomplex.range (f ≫ restrictHom C.1 D B) ≤
+          colimitPreservingHom (fun L ↦ ∃ i, L = K i) ⟨B.val.toSSet, B.property.2.1⟩ D := by
+  obtain ⟨τ, hτ, h⟩ := exists_enriched_exhaustion K
+  refine ⟨τ, hτ.out, fun C ↦ ?_⟩
+  obtain ⟨hf, ⟨hc⟩, ht⟩ := h C.1 C.2
+  let : CategoryTheory.IsFiltered (Stage C.1.1 K τ) := isFiltered_of_isCardinalFiltered _ τ
+  refine ⟨fun _ ↦ inferInstanceAs (Small.{u} (ULift.{u + 1} _)), ?_, ?_, ht⟩
+  · rw [isKappaFiltered_iff_shared, LeanFormalizations.Quasicategories.isKappaFiltered_ulift_iff,
+      ← isKappaFiltered_iff_shared, isKappaFiltered_nerve_iff hτ.out]
+    intro S hS
+    refine ⟨IsCardinalFiltered.max Subtype.val hS, fun B hB ↦ ?_⟩
+    exact leOfHom (IsCardinalFiltered.toMax Subtype.val hS ⟨B, hB⟩)
+  · obtain ⟨_, q, hq, ha, hb⟩ := CompactEssentiallySmall.exists_strictColimitCone_catInfinity
+      (subcomplexUnionDiagram (show Monotone (fun B : Stage C.1.1 K τ ↦ B.val) from
+        fun _ _ h ↦ h)) (fun B ↦ B.property.2.1) hc
+    exact ⟨q, hq, ha, hb⟩
 
 end ColimitExhaustion
 
