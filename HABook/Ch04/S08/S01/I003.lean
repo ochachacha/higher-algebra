@@ -1,6 +1,7 @@
 module
 
 public import HASpec.Ch04.S08.S01.I003
+import HigherToposTheory.Chapter5.FreeCocompletionUniqueness
 import HigherToposTheory.Chapter3.MarkedSharpEnrichment
 import HigherToposTheory.Chapter1.SimplicialNerveFibrations
 import HigherAlgebra.MarkedSimplicialSet.AbsoluteEquivalences
@@ -324,6 +325,97 @@ private theorem pointFiber_isCocartesianFibration {X S B : SSet.{u}}
     calc
       _ = pullback.snd (p ≫ snd S B) b ≫ b := original.w
       _ = _ := by rw [← v]; simp only [Category.assoc]
+
+private def Separate (K : Set SSet.{u}) {A B : Obj.{u}} (f : (homSpace A B) _⦋0⦌) : Prop :=
+  ∀ j, ∀ i : Fiber f.1 j, ∀ x, PreservesColimitsIndexedBy (fun L ↦ L ∈ K)
+    (sliceFunctor f j i x)
+
+private abbrev joinFiber {A B C : FinitePointed.{u + 1}} {α : A ⟶ B} {β : B ⟶ C}
+    {k : ULift.{u + 1} (Fin C.arity)} (j : Fiber β k) (i : Fiber α j.1) :
+    Fiber (α ≫ β) k := ⟨i.1, (congrArg β.toFun i.2).trans j.2⟩
+
+private theorem joinFiber_ne {A B C : FinitePointed.{u + 1}} {α : A ⟶ B} {β : B ⟶ C}
+    {k : ULift.{u + 1} (Fin C.arity)} {j j' : Fiber β k} (h : j ≠ j')
+    (i : Fiber α j.1) (i' : Fiber α j'.1) :
+    joinFiber j i ≠ joinFiber j' i' := by
+  intro e
+  have he : i.1 = i'.1 := congrArg Subtype.val e
+  exact h (Subtype.ext (Option.some.inj (i.2.symm.trans
+    ((congrArg (fun a ↦ α.toFun (some a)) he).trans i'.2))))
+
+private theorem separate_comp_at {K L : Set SSet.{u}} {A B C : Obj.{u}}
+    {f : (homSpace A B) _⦋0⦌} {g : (homSpace B C) _⦋0⦌}
+    (hf : Separate K f) (hg : Separate L g) (hKL : K ⊆ L)
+    (k : ULift.{u + 1} (Fin C.1.arity)) (j : Fiber g.1 k) (i : Fiber f.1 j.1)
+    (x : ∀ a : Fiber (f.1 ≫ g.1) k, a ≠ joinFiber j i → (A.2 a.1).1 _⦋0⦌) :
+    PreservesColimitsIndexedBy (fun T ↦ T ∈ K)
+      (sliceFunctor ((compMap A B C).app (op ⦋0⦌) (f, g)) k (joinFiber j i) x) := by
+  have ptEq {m : SimplexCategoryᵒᵖ} (a b : (Δ[0] : SSet.{u + 1}).obj m) : a = b := by
+    apply stdSimplex.objEquiv.injective
+    ext r
+    exact congrArg Fin.val (Subsingleton.elim (α := Fin 1) _ _)
+  let y := fun (a : Fiber f.1 j.1) (ha : a ≠ i) ↦
+    x (joinFiber j a) (fun e ↦ ha (Subtype.ext (congrArg (fun q : Fiber (f.1 ≫ g.1) k ↦ q.1) e)))
+  let pt := fun m ↦ (stdSimplex.isTerminalObj₀.from (Δ[0] : SSet.{u + 1})).app m
+    (stdSimplex.objEquiv.symm (m.unop.const ⦋0⦌ 0))
+  let z := fun (b : Fiber g.1 k) (hb : b ≠ j) ↦
+    ((f.2 b.1).hom.app (op ⦋0⦌)
+      (fun a ↦ ULift.up (x (joinFiber b a) (joinFiber_ne hb a i)), pt (op ⦋0⦌))).down
+  have he : sliceFunctor ((compMap A B C).app (op ⦋0⦌) (f, g)) k (joinFiber j i) x =
+      sliceFunctor f j.1 i y ≫ sliceFunctor g k j z := by
+    refine NatTrans.ext (funext fun m ↦ ConcreteCategory.hom_ext _ _ fun σ ↦ ?_)
+    apply congrArg ULift.down
+    apply congrArg ((g.2 k).hom.app m)
+    refine Prod.ext (funext fun b ↦ ?_) (ptEq _ _)
+    let v := (sliceIncl ((compMap A B C).app (op ⦋0⦌) (f, g)) k (joinFiber j i) x).app m
+      (ULift.up σ)
+    change (f.2 b.1).hom.app m (fun a ↦ v.1 (joinFiber b a), v.2) =
+      (if h : b = j then ULift.up (h ▸ (sliceFunctor f j.1 i y).app m σ)
+       else ULift.up ((B.2 b.1).1.map (m.unop.const ⦋0⦌ 0).op (z b h)))
+    have hv (a : Fiber (f.1 ≫ g.1) k) : v.1 a =
+        (if h : a = joinFiber j i then ULift.up (h ▸ σ)
+         else ULift.up ((A.2 a.1).1.map (m.unop.const ⦋0⦌ 0).op (x a h))) := rfl
+    by_cases hb : b = j
+    · subst b
+      rw [dite_eq_left rfl]
+      change _ = (f.2 j.1).hom.app m ((sliceIncl f j.1 i y).app m (ULift.up σ))
+      apply congrArg ((f.2 j.1).hom.app m)
+      refine Prod.ext (funext fun a ↦ ?_) (ptEq _ _)
+      change v.1 (joinFiber j a) =
+        (if h : a = i then ULift.up (h ▸ σ)
+         else ULift.up ((A.2 a.1).1.map (m.unop.const ⦋0⦌ 0).op (y a h)))
+      rw [hv]
+      by_cases ha : a = i
+      · subst a
+        rw [dite_eq_left rfl, dite_eq_left rfl]
+      · have hne : joinFiber j a ≠ joinFiber j i :=
+          fun e ↦ ha (Subtype.ext (congrArg (fun q : Fiber (f.1 ≫ g.1) k ↦ q.1) e))
+        rw [dite_eq_right ha, dite_eq_right hne]
+    · rw [dite_eq_right hb]
+      let arg : (prodSharp (prodMarked A f.1 b.1) Δ[0]).obj _⦋0⦌ :=
+        (fun a ↦ ULift.up (x (joinFiber b a) (joinFiber_ne hb a i)), pt (op ⦋0⦌))
+      have hn := NatTrans.naturality_apply (f.2 b.1).hom (m.unop.const ⦋0⦌ 0).op arg
+      refine Eq.trans ?_ hn
+      apply congrArg ((f.2 b.1).hom.app m)
+      refine Prod.ext (funext fun a ↦ ?_) (ptEq _ _)
+      rw [hv, dite_eq_right (joinFiber_ne hb a i)]
+      rfl
+  rw [he]
+  exact (hf j.1 i y).comp (fun _ h ↦ hg k j z (hKL h))
+
+private theorem separate_comp {K L : Set SSet.{u}} {A B C : Obj.{u}}
+    {f : (homSpace A B) _⦋0⦌} {g : (homSpace B C) _⦋0⦌}
+    (hf : Separate K f) (hg : Separate L g) (hKL : K ⊆ L) :
+    Separate K ((compMap A B C).app (op ⦋0⦌) (f, g)) := by
+  intro k a
+  have h : g.1.toFun (f.1.toFun (some a.1)) = some k := a.2
+  cases e : f.1.toFun (some a.1) with
+  | none =>
+    rw [e] at h
+    exact absurd (g.1.map_point.symm.trans h) (by cases ·)
+  | some b =>
+    rw [e] at h
+    exact separate_comp_at hf hg hKL k ⟨b, h⟩ ⟨a.1, e⟩
 
 end
 
