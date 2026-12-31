@@ -2,6 +2,7 @@ module
 
 public import HASpec.Ch04.S08.S04.I002
 public import HigherAlgebra.Operad.InfinityOperad
+public import HigherToposTheory.Chapter5.SmallFilteredPosets
 import HigherAlgebra.ColoredOperad.Simplicial.InfinityOperad
 import HigherAlgebra.MarkedSimplicialSet.AbsoluteEquivalences
 import HigherAlgebra.Operad.Examples
@@ -12,6 +13,14 @@ import HigherToposTheory.Chapter2.CoherentNerveMappingVertices
 import HigherToposTheory.Chapter3.MarkedSharpEnrichment
 import HigherToposTheory.Chapter3.OppositeDiagramNotation
 import HigherToposTheory.Chapter5.FreeCocompletionUniqueness
+import all HigherToposTheory.Chapter5.KappaSmallLimitsOfSmallSpaces
+import HigherToposTheory.Chapter5.SmallQuasicategoryExhaustion
+import HigherToposTheory.Chapter6.CartesianEdgeColimits
+import HigherToposTheory.Chapter5.PointwiseColimitDiagrams
+import LeanFormalizations.Quasicategories.SimplicialCardinalPresentability
+import LeanFormalizations.Quasicategories.SimplicialJoinSmallness
+import Mathlib.AlgebraicTopology.SimplicialSet.SubcomplexEvaluation
+import Mathlib.Order.TransfiniteIteration
 
 /-!
 # HA Lemma 4.8.4.2
@@ -21,6 +30,8 @@ cores of the categories of colimit-preserving functors. Evaluation from such
 a functor category preserves the specified colimits in both variables. The
 reviewed projection is an ∞-operad, and a coCartesian fibration structure
 on that projection supplies the binary tensor functor.
+For accessibility, we construct small subquasicategories closed under
+chosen colimit cones and the boundary fillers witnessing their universality.
 -/
 
 public section
@@ -266,5 +277,190 @@ theorem catInfinityColimit_existsTensorFunctor (𝒦 : ObjectProperty SSet.{u})
     (Operad.isDirectSum_edgeMk_ρ (FinitePointed.obj.{u + 1} 2))
     (nerve.edgeMk (toOneFin (FinitePointed.obj.{u + 1} 2)))
   exact ⟨G, (tensorFunctorComparison _ _ _ G).2 hG⟩
+
+open LeanFormalizations.Quasicategories (IsKappaSmall)
+
+open LeanFormalizations.Quasicategories (isCardinalPresentable_of_isKappaSmall)
+open scoped CategoryTheory.Prod
+
+namespace ColimitExhaustion
+
+/-- Iterate a size-preserving enlargement. Every small test diagram in the
+union already lands in a stage whose enlargement still lies in the union. -/
+private theorem iterate {C : SSet.{u}} {κ τ : Cardinal.{u}} [Fact κ.IsRegular]
+    [Fact τ.IsRegular] (hlt : κ < τ) (A : C.Subcomplex) (hA : IsKappaSmall A.toSSet τ)
+    (step : C.Subcomplex → C.Subcomplex) (hle : ∀ X, X ≤ step X)
+    (hstep : ∀ X, IsKappaSmall X.toSSet τ → IsKappaSmall (step X).toSSet τ) :
+    ∃ B : C.Subcomplex, A ≤ B ∧ IsKappaSmall B.toSSet τ ∧
+      ∀ {L : SSet.{u}}, IsKappaSmall L κ → ∀ f : L ⟶ B.toSSet,
+        ∃ (X : C.Subcomplex) (g : L ⟶ X.toSSet), IsKappaSmall X.toSSet τ ∧
+          step X ≤ B ∧ g ≫ X.ι = f ≫ B.ι := by
+  have hκ : κ.IsRegular := Fact.out
+  let : Nonempty κ.ord.ToType := Cardinal.nonempty_ord_toType hκ.ne_zero
+  let : NoMaxOrder κ.ord.ToType := Cardinal.noMaxOrder hκ.aleph0_le
+  let stages := fun j : κ.ord.ToType ↦ supTransfiniteIterate step j A
+  have hm : Monotone stages := supTransfiniteIterate_monotone _ hle
+  have hj : HasCardinalLT κ.ord.ToType τ := by
+    simpa [hasCardinalLT_iff_cardinal_mk_lt] using hlt
+  have hs (j : κ.ord.ToType) : IsKappaSmall (stages j).toSSet τ := by
+    unfold stages
+    induction j using SuccOrder.limitRecOn with
+    | isMin j h => rwa [supTransfiniteIterate_of_isMin _ _ h]
+    | succ j _ ih => rw [supTransfiniteIterate_succ]; exact hstep _ ih
+    | isSuccLimit j h ih =>
+      rw [supTransfiniteIterate_limit _ _ h]
+      exact IsKappaSmall.iSup _ (hj.of_injective _ Subtype.val_injective) fun k ↦ ih _ k.2
+  let B := ⨆ j, stages j
+  let : OrderBot κ.ord.ToType := WellFoundedLT.toOrderBot _
+  refine ⟨B, ?_, IsKappaSmall.iSup stages hj hs, ?_⟩
+  · exact le_trans (by simp [stages]) (le_iSup stages ⊥)
+  intro L hL f
+  let : IsCardinalPresentable L κ := isCardinalPresentable_of_isKappaSmall hL
+  let c := Preorder.colimitCoconeOfIsLUB hm.functor (isLUB_iSup (f := stages))
+  obtain ⟨j, g, hg⟩ := IsCardinalPresentable.exists_hom_of_isColimit κ
+    (isColimitOfPreserves Subcomplex.toSSetFunctor c.isColimit) f
+  refine ⟨stages j, g, hs j, ?_, ?_⟩
+  · simpa only [stages, supTransfiniteIterate_succ] using le_iSup stages (Order.succ j)
+  · exact congrArg (· ≫ B.ι) hg
+
+/-- Adjoin one witness per eligible input. The sharp cardinal bound controls
+the number of inputs, independently of the size of the ambient category. -/
+private theorem collect {C : SSet.{u}} {κ τ : Cardinal.{u}} [Fact τ.IsRegular]
+    (hτ : Cardinal.aleph0 < τ) (hsharp : HasSharpCardinalBound κ τ)
+    {J : Type u} (hJ : HasCardinalLT J τ) (L M : J → SSet.{u})
+    (hL : ∀ j, IsKappaSmall (L j) κ) (hM : ∀ j, IsKappaSmall (M j) κ)
+    (X Y : C.Subcomplex) (hX : IsKappaSmall X.toSSet τ) (hY : IsKappaSmall Y.toSSet τ)
+    (R : ∀ j, (L j ⟶ X.toSSet) → (M j ⟶ C) → Prop) :
+    ∃ Z : C.Subcomplex, Y ≤ Z ∧ IsKappaSmall Z.toSSet τ ∧
+      ∀ j f, (∃ g, R j f g) → ∃ g, R j f g ∧ Subcomplex.range g ≤ Z := by
+  let T (j : J) := {f : L j ⟶ X.toSSet // ∃ g, R j f g}
+  let U := Σ j, T j
+  have hU : HasCardinalLT U τ := hasCardinalLT_sigma T τ hJ fun j ↦
+    (CardinalBoundedSections.smallHom hτ hsharp (hL j) hX).of_injective
+      Subtype.val Subtype.val_injective
+  let images (t : U) := Subcomplex.range t.2.property.choose
+  have hs : IsKappaSmall (⨆ t, images t : C.Subcomplex).toSSet τ :=
+    IsKappaSmall.iSup images hU fun t ↦
+      LeanFormalizations.Quasicategories.hasCardinalLT_nonDegenerate_of_epi
+        (Subcomplex.toRange t.2.property.choose) ((hM t.1).of_le hsharp.le)
+  refine ⟨Y ⊔ ⨆ t, images t, le_sup_left, ?_, fun j f hf ↦
+    ⟨hf.choose, hf.choose_spec, (le_iSup images ⟨j, f, hf⟩).trans le_sup_right⟩⟩
+  let pair := fun b : Bool ↦ cond b Y (⨆ t, images t)
+  have hp : (⨆ b, pair b) = Y ⊔ ⨆ t, images t := by simp [pair, iSup_bool_eq]
+  rw [← hp]
+  exact IsKappaSmall.iSup pair (hasCardinalLT_of_finite Bool τ hτ.le)
+    (by rintro (_ | _); exact hs; exact hY)
+
+private noncomputable abbrev boundaryConeVertex (K : SSet.{u}) (n : ℕ) :
+    simplicialRightCone K ⟶ simplicialJoin K (∂Δ[n + 1] : SSet.{u}) :=
+  simplicialJoinBifunctor.map (𝟙 K ×ₘ (SSet.const
+    (LeanFormalizations.Quasicategories.boundaryFirstVertex n) :
+      (Δ[0] : SSet.{u}) ⟶ (∂Δ[n + 1] : SSet.{u})))
+
+private noncomputable abbrev boundaryConeInclusion (K : SSet.{u}) (n : ℕ) :
+    simplicialJoin K (∂Δ[n + 1] : SSet.{u}) ⟶ simplicialJoin K (Δ[n + 1] : SSet.{u}) :=
+  simplicialJoinBifunctor.map (𝟙 K ×ₘ ∂Δ[n + 1].ι)
+
+private def Enlarges {C : SSet.{u}} {I : Type u} (K : I → SSet.{u})
+    (X Z : C.Subcomplex) : Prop :=
+  Z.toSSet.Quasicategory ∧
+  (∀ i (d : K i ⟶ X.toSSet), ∃ q : simplicialRightCone (K i) ⟶ C,
+    (simplicialRightConeDiagram.app (K i) ≫ q = d ≫ X.ι ∧ IsColimitDiagram q) ∧
+      Subcomplex.range q ≤ Z) ∧
+  ∀ i n (f : simplicialJoin (K i) (∂Δ[n + 1] : SSet.{u}) ⟶ X.toSSet),
+    IsColimitDiagram (boundaryConeVertex (K i) n ≫ f ≫ X.ι) →
+    ∃ g : simplicialJoin (K i) (Δ[n + 1] : SSet.{u}) ⟶ C,
+      boundaryConeInclusion (K i) n ≫ g = f ≫ X.ι ∧ Subcomplex.range g ≤ Z
+
+private theorem advance {C : SSet.{u}} [C.Quasicategory] {I : Type u} (K : I → SSet.{u})
+    (hC : AdmitsColimitsIndexedBy (fun L ↦ ∃ i, L = K i) C)
+    {κ τ : Cardinal.{u}} [Fact κ.IsRegular] [Fact τ.IsRegular]
+    (hlt : κ < τ) (hsharp : HasSharpCardinalBound κ τ)
+    (hI : HasCardinalLT I κ) (hK : ∀ i, IsKappaSmall (K i) κ) (X : C.Subcomplex) :
+    ∃ Z : C.Subcomplex, X ≤ Z ∧
+      (IsKappaSmall X.toSSet τ → IsKappaSmall Z.toSSet τ ∧ Enlarges K X Z) := by
+  by_cases hX : IsKappaSmall X.toSSet τ
+  · have hκ := (Fact.out : κ.IsRegular).aleph0_le
+    have hτ := hκ.trans_lt hlt
+    obtain ⟨Y, hXY, hY, hcone⟩ := collect hτ hsharp (hI.of_le hlt.le)
+      K (fun i ↦ simplicialRightCone (K i)) hK
+      (fun i ↦ IsKappaSmall.join hκ (hK i) (hasCardinalLT_of_finite (Δ[0] : SSet.{u}).N _ hκ))
+      X X hX hX (fun i d q ↦
+        simplicialRightConeDiagram.app (K i) ≫ q = d ≫ X.ι ∧ IsColimitDiagram q)
+    have hJ := hasCardinalLT_prod hτ.le (hI.of_le hlt.le)
+      (show HasCardinalLT ℕ τ by simpa [HasCardinalLT] using hτ)
+    obtain ⟨W, hYW, hW, hfill⟩ := collect hτ hsharp hJ
+      (fun j ↦ simplicialJoin (K j.1) (∂Δ[j.2 + 1] : SSet.{u}))
+      (fun j ↦ simplicialJoin (K j.1) (Δ[j.2 + 1] : SSet.{u}))
+      (fun j ↦ IsKappaSmall.join hκ (hK j.1) (hasCardinalLT_of_finite _ _ hκ))
+      (fun j ↦ IsKappaSmall.join hκ (hK j.1) (hasCardinalLT_of_finite _ _ hκ))
+      X Y hX hY (fun j f g ↦ boundaryConeInclusion (K j.1) j.2 ≫ g = f ≫ X.ι)
+    obtain ⟨Z, hWZ, hZ, hq⟩ :=
+      exists_isKappaSmall_quasicategory_subcomplex Fact.out hτ W hW
+    refine ⟨Z, hXY.trans (hYW.trans hWZ), fun _ ↦ ⟨hZ, hq, ?_, ?_⟩⟩
+    · intro i d
+      obtain ⟨q, hq, hle⟩ := hcone i d (hC ⟨i, rfl⟩ (d ≫ X.ι))
+      exact ⟨q, hq, hle.trans (hYW.trans hWZ)⟩
+    · intro i n f hf
+      obtain ⟨g, hg, hle⟩ := hfill (i, n) f
+        ((CartesianEdgeColimits.isColimitDiagram_iff_boundaryExtension _).1 hf n (f ≫ X.ι) rfl)
+      exact ⟨g, hg, hle.trans hWZ⟩
+  · exact ⟨X, le_rfl, fun h ↦ (hX h).elim⟩
+
+/-- HA 4.8.4.2, claim (∗). Every small simplicial subset is contained in
+a small subquasicategory admitting the given colimits. Its inclusion both
+preserves and reflects colimit diagrams of those shapes. -/
+theorem exists_closed_subcomplex {C : SSet.{u}} [C.Quasicategory] {I : Type u}
+    (K : I → SSet.{u}) (hC : AdmitsColimitsIndexedBy (fun L ↦ ∃ i, L = K i) C)
+    {κ τ : Cardinal.{u}} [Fact κ.IsRegular] [Fact τ.IsRegular]
+    (hlt : κ < τ) (hsharp : HasSharpCardinalBound κ τ)
+    (hI : HasCardinalLT I κ) (hK : ∀ i, IsKappaSmall (K i) κ)
+    (A : C.Subcomplex) (hA : IsKappaSmall A.toSSet τ) :
+    ∃ B : C.Subcomplex, A ≤ B ∧ IsKappaSmall B.toSSet τ ∧ B.toSSet.Quasicategory ∧
+      AdmitsColimitsIndexedBy (fun L ↦ ∃ i, L = K i) B.toSSet ∧
+      ∀ i (q : simplicialRightCone (K i) ⟶ B.toSSet),
+        IsColimitDiagram q ↔ IsColimitDiagram (q ≫ B.ι) := by
+  choose step hle hstep using advance K hC hlt hsharp hI hK
+  obtain ⟨B, hAB, hs, factor⟩ := iterate hlt A hA step hle (fun X h ↦ (hstep X h).1)
+  have hκ := (Fact.out : κ.IsRegular).aleph0_le
+  have hB : B.toSSet.Quasicategory := by
+    constructor
+    intro n i f hi hj
+    obtain ⟨X, g, hX, hXB, hg⟩ := factor (hasCardinalLT_of_finite _ _ hκ) f
+    let : (step X).toSSet.Quasicategory := (hstep X hX).2.1
+    obtain ⟨t, ht⟩ := Quasicategory.hornFilling hi hj (g ≫ Subcomplex.homOfLE (hle X))
+    refine ⟨t ≫ Subcomplex.homOfLE hXB, ?_⟩
+    rw [← Category.assoc, ← ht, ← cancel_mono B.ι]
+    exact hg.symm
+  have reflect (i : I) (q : simplicialRightCone (K i) ⟶ B.toSSet)
+      (hq : IsColimitDiagram (q ≫ B.ι)) : IsColimitDiagram q := by
+    apply (CartesianEdgeColimits.isColimitDiagram_iff_boundaryExtension q).2
+    intro n f hf
+    obtain ⟨X, g, hX, hXB, hg⟩ := factor
+      (IsKappaSmall.join hκ (hK i) (hasCardinalLT_of_finite _ _ hκ)) f
+    obtain ⟨t, ht, htX⟩ := (hstep X hX).2.2.2 i n g (by
+      erw [hg, ← Category.assoc, hf]
+      exact hq)
+    refine ⟨Subcomplex.lift t (htX.trans hXB), (cancel_mono B.ι).1 ?_⟩
+    rw [Category.assoc, Subcomplex.lift_ι]
+    exact ht.trans hg
+  have cones (i : I) (d : K i ⟶ B.toSSet) :
+      ∃ q : simplicialRightCone (K i) ⟶ B.toSSet,
+        simplicialRightConeDiagram.app (K i) ≫ q = d ∧ IsColimitDiagram (q ≫ B.ι) := by
+    obtain ⟨X, g, hX, hXB, hg⟩ := factor (hK i) d
+    obtain ⟨t, ⟨ht, hc⟩, htX⟩ := (hstep X hX).2.2.1 i g
+    refine ⟨Subcomplex.lift t (htX.trans hXB), (cancel_mono B.ι).1 ?_, ?_⟩
+    · rw [Category.assoc, Subcomplex.lift_ι, ht, hg]
+    · exact (congrArg (fun v : simplicialRightCone (K i) ⟶ C ↦ IsColimitDiagram v)
+        (Subcomplex.lift_ι t (htX.trans hXB))).mpr hc
+  refine ⟨B, hAB, hs, hB, ?_, fun i q ↦ ⟨?_, reflect i q⟩⟩
+  · rintro _ ⟨i, rfl⟩ d
+    obtain ⟨q, hq, hc⟩ := cones i d
+    exact ⟨q, hq, reflect i q hc⟩
+  · intro hq
+    obtain ⟨r, hr, hc⟩ := cones i (simplicialRightConeDiagram.app (K i) ≫ q)
+    exact isColimitDiagram_comp_of_base_eq B.ι hr.symm hq (reflect i r hc) hc
+
+end ColimitExhaustion
 
 end HABook
