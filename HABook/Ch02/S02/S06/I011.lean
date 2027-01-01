@@ -100,4 +100,26 @@ private theorem daySourceEquivalence {C O : SSet.{u}} [C.Quasicategory] [O.Quasi
   exact categoricalEquivalences.of_postcomp _ _ (hr.categoricalEquivalences_lift hp hc hs hFC)
     ((categoricalEquivalences_iff_of_areHomotopic he).2 (categoricalEquivalences.id_mem _))
 
+-- Pasting the two pullbacks identifies each endpoint with the original strict fiber.
+private theorem dayFiberComparison {C O : SSet.{u}} (p : C ⟶ O)
+    (φ : (Δ[1] : SSet.{u}) ⟶ O) (i : Fin 2) :
+    let Z := φ.app (op ⦋0⦌) (stdSimplex.obj₀Equiv.symm i)
+    ∃ k : strictFiber p Z ⟶ correspondenceFiber (pullback.fst φ p) i,
+      categoricalEquivalences k ∧
+      k ≫ pullback.fst _ _ ≫ pullback.snd φ p = pullback.fst p _ := by
+  intro Z
+  let v : (Δ[0] : SSet.{u}) ⟶ Δ[1] := SSet.const (stdSimplex.obj₀Equiv.symm i)
+  let z : (Δ[0] : SSet.{u}) ⟶ O := SSet.const Z
+  let a : pullback p z ⟶ pullback φ p :=
+    pullback.lift (pullback.snd p z ≫ v) (pullback.fst p z) (by
+      rw [Category.assoc, pullback.condition]
+      exact congrArg (pullback.snd p z ≫ ·) (SSet.const_comp _ _))
+  have h : IsPullback a (pullback.snd p z) (pullback.fst φ p) v := by
+    refine IsPullback.of_right ?_ (pullback.lift_fst _ _ _) (IsPullback.of_hasPullback φ p).flip
+    rw [show a ≫ pullback.snd φ p = pullback.fst p z from pullback.lift_snd _ _ _,
+      show v ≫ φ = z from SSet.const_comp _ _]
+    exact IsPullback.of_hasPullback p z
+  refine ⟨h.isoPullback.hom, categoricalEquivalences.of_isIso _, ?_⟩
+  rw [← Category.assoc, h.isoPullback_hom_fst]
+  exact pullback.lift_snd _ _ _
 end HABook
