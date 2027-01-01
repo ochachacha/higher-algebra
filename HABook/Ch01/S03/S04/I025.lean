@@ -193,4 +193,91 @@ private theorem raisedEvaluation_inverts
   let f : (y.obj 0).obj.obj i ⟶ (y.obj 1).obj.obj i := y.hom.hom.app i
   exact (Category.id_comp f).symm ▸ (diagramWeakEquivalences_iff _).1 he i
 
+
+open HigherAlgebra.Localization in
+/-- HA 1.3.4.25, conditional on the comparison on the ordinary nerve of the bifibrant diagrams
+exhibiting its target as the localization at their weak equivalences. The hypothesis uses the
+restriction of the stated evaluation map, followed by the given coefficient localization. -/
+public theorem strictModelDiagramLocalization_of_bifibrantEvaluation
+    (hComparison : ∀ (A : Type u) [Category.{v} A] [ModelCategory A]
+      (_ : IsCombinatorialModelCategory.{w} A) (I : Type w) [SmallCategory I]
+      [ModelCategory (I ⥤ A)]
+      (_hW : weakEquivalences (I ⥤ A) = diagramWeakEquivalences I A)
+      (_hModel : fibrations (I ⥤ A) = projectiveFibrations I A ∨
+        cofibrations (I ⥤ A) = injectiveCofibrations I A)
+      (D : SSet.{max u v}) [D.Quasicategory] (L : nerve A ⟶ D),
+      IsLocalizationAt (fun _ _ e =>
+        WeakEquivalence (ComposableArrows.hom (C := A) (n := 1) e.edge)) L →
+      let B := CofibrantObject (I ⥤ A)
+      let ev : I × B ⥤ A := Functor.uncurry.obj (CofibrantObject.ι (C := I ⥤ A)).flip
+      ∀ h : ∀ x, IsCofibrant (ev.obj x),
+        let J := AsSmall.{max u v} I
+        let K := AsSmall.{0} B
+        let raised : J × K ⥤ AsSmall.{w} (CofibrantObject A) :=
+          AsSmall.down.prod AsSmall.down ⋙ (cofibrantObjects A).lift ev h ⋙ AsSmall.up
+        let U := SSet.uliftFunctor.{w, max u v}
+        let comparison := curry (nerveProdComparison J K ≫ nerveMap raised ≫
+          (nerveAsSmallIso.{u, v, w} (CofibrantObject A)).inv ≫
+          U.map (nerveMap CofibrantObject.ι ≫ L))
+        let up : nerve B ⟶ SSet.uliftFunctor.{0, max w u v}.obj (nerve B) :=
+          { app := fun _ => ↾ULift.up
+            naturality := fun _ _ _ => rfl }
+        IsLocalizationAt (fun _ _ e =>
+          WeakEquivalence (ComposableArrows.hom (C := BifibrantObject (I ⥤ A)) (n := 1) e.edge))
+          (nerveMap BifibrantObject.ιCofibrantObject ≫ up ≫ (nerveAsSmallIso.{_, _, 0} B).hom ≫
+            comparison)) :
+    HASpec.strictModelDiagramLocalization.{w, v, u} := by
+  intro A _ _ hA I _ _ hW hModel
+  let h := strictEvaluation_isCofibrant hA hW hModel
+  refine ⟨h, ?_⟩
+  intro D _ L hL E _ Q hQ
+  let U := SSet.uliftFunctor.{w, max u v}
+  let J := AsSmall.{max u v} I
+  let B := CofibrantObject (I ⥤ A)
+  let cmp : nerve B ⟶ (ihom (nerve J)).obj (U.obj D) :=
+    curry (raisedEvaluation h ≫ U.map L)
+  let K := AsSmall.{0} B
+  let raised : J × K ⥤ AsSmall.{w} (CofibrantObject A) :=
+    AsSmall.down.prod AsSmall.down ⋙ (cofibrantObjects A).lift strictEvaluation h ⋙ AsSmall.up
+  let baseEval : nerve J ⊗ nerve K ⟶ U.obj D :=
+    nerveProdComparison J K ≫ nerveMap raised ≫
+      (nerveAsSmallIso.{u, v, w} (CofibrantObject A)).inv ≫ U.map (nerveMap CofibrantObject.ι ≫ L)
+  let up : nerve B ⟶ SSet.uliftFunctor.{0, max w u v}.obj (nerve B) :=
+    { app := fun _ => ↾ULift.up
+      naturality := fun _ _ _ => rfl }
+  let i := up ≫ (nerveAsSmallIso.{_, _, 0} B).hom
+  have hCmp : i ≫ curry baseEval = cmp := by
+    rw [← curry_natural_left]
+    simp only [cmp, baseEval, i, raised, raisedEvaluation, Functor.map_comp, Category.assoc]
+    rfl
+  have : (U.obj D).Quasicategory := (quasicategory_ulift_iff D).2 inferInstance
+  have : ((ihom (nerve J)).obj (U.obj D)).Quasicategory :=
+    functorSimplicialSet_quasicategory _ _
+  have hEdge : (fun x y (e : (nerve B).Edge x y) =>
+        WeakEquivalence (ComposableArrows.hom (C := B) (n := 1) e.edge)) =
+      (fun x y (e : (nerve B).Edge x y) =>
+        diagramWeakEquivalences I A (ComposableArrows.hom (C := B) (n := 1) e.edge).hom) := by
+    funext x y e
+    apply propext
+    rw [weakEquivalence_iff_of_objectProperty (I ⥤ A), weakEquivalence_iff, hW]
+  obtain ⟨F, hF⟩ := exists_areHomotopic_comp_of_isLocalizationAt hQ
+    (raisedEvaluation_inverts h hL)
+  have hQbf := isLocalizationAt_bifibrantRestriction (diagramModel_isCombinatorial hA hW hModel)
+    (hEdge.symm ▸ hQ)
+  have hbf := hComparison A hA I hW hModel D L hL h
+  let inc : nerve (BifibrantObject (I ⥤ A)) ⟶ nerve B :=
+    nerveMap BifibrantObject.ιCofibrantObject
+  change IsLocalizationAt _ (inc ≫ (up ≫ (nerveAsSmallIso B).hom ≫ curry baseEval)) at hbf
+  have hCmp' : up ≫ (nerveAsSmallIso B).hom ≫ curry baseEval = cmp :=
+    (Category.assoc _ _ _).symm.trans hCmp
+  rw [hCmp'] at hbf
+  have hComp : AreHomotopic ((nerveMap BifibrantObject.ιCofibrantObject ≫ Q) ≫ F)
+      (nerveMap BifibrantObject.ιCofibrantObject ≫ cmp) := by
+    rw [Category.assoc]
+    exact hF.comp_left (nerveMap BifibrantObject.ιCofibrantObject)
+  have he := categoricalEquivalences_of_isLocalizationAt hQbf hbf hComp
+  refine ⟨F, he, ?_⟩
+  change AreHomotopic (Q ≫ F) (up ≫ (nerveAsSmallIso B).hom ≫ curry baseEval)
+  exact hCmp'.symm ▸ hF
+
 end HABook
