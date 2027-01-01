@@ -122,4 +122,68 @@ private theorem dayFiberComparison {C O : SSet.{u}} (p : C ⟶ O)
   refine ⟨h.isoPullback.hom, categoricalEquivalences.of_isIso _, ?_⟩
   rw [← Category.assoc, h.isoPullback_hom_fst]
   exact pullback.lift_snd _ _ _
+
+-- HTT 3.2.2.7 on the given cylinder. The interval correspondence API puts Δ[1] on the right.
+private theorem dayGluedCylinder {O C P : SSet.{u}} {p : C ⟶ O}
+    (hp : IsCocartesianFibration p) (φ : (Δ[1] : SSet.{u}) ⟶ O)
+    (eC : P ⟶ strictFiber p (φ.app (op ⦋0⦌) (stdSimplex.obj₀Equiv.symm 0)))
+    (T : P ⟶ strictFiber p (φ.app (op ⦋0⦌) (stdSimplex.obj₀Equiv.symm 1)))
+    (M : (Δ[1] : SSet.{u}) ⊗ P ⟶ C) (he : categoricalEquivalences eC)
+    (h₀ : leftCylinderEndpoint 0 P ≫ M = eC ≫ pullback.fst p _)
+    (h₁ : leftCylinderEndpoint 1 P ≫ M = T ≫ pullback.fst p _)
+    (hMp : M ≫ p = fst (Δ[1] : SSet.{u}) P ≫ φ)
+    (hc : ∀ c : P _⦋0⦌, IsCocartesianEdge p (lift (𝟙 (Δ[1] : SSet.{u})) (SSet.const c) ≫ M)) :
+    ∃ j : LeftExtensionCylinder T ⟶ pullback φ p,
+      categoricalEquivalences j ∧
+      j ≫ pullback.fst φ p = LeftExtensionCylinder.projection T ∧
+      LeftExtensionCylinder.prismIn T ≫ j ≫ pullback.snd φ p =
+        lift (snd P Δ[1]) (fst P Δ[1]) ≫ M ∧
+      LeftExtensionCylinder.targetIn T ≫ j ≫ pullback.snd φ p = pullback.fst p _ := by
+  obtain ⟨a, ha, haC⟩ := dayFiberComparison p φ 0
+  obtain ⟨b, hb, hbC⟩ := dayFiberComparison p φ 1
+  let W : IntervalCorrespondence P _ :=
+    ⟨pullback φ p, pullback.fst φ p, eC ≫ a, b, categoricalEquivalences.comp_mem _ _ he ha, hb⟩
+  let swap := lift (snd P (Δ[1] : SSet.{u})) (fst P Δ[1])
+  let L : P ⊗ Δ[1] ⟶ pullback φ p :=
+    pullback.lift (snd P Δ[1]) (swap ≫ M) (by
+      rw [Category.assoc, hMp, ← Category.assoc, CartesianMonoidalCategory.lift_fst])
+  have hL : L ≫ pullback.snd φ p = swap ≫ M := pullback.lift_snd _ _ _
+  have hI : L ≫ pullback.fst φ p = snd P Δ[1] := pullback.lift_fst _ _ _
+  have face (i : Fin 2) : IntervalCorrespondence.intervalFace P i ≫ swap =
+      leftCylinderEndpoint i P := by
+    apply CartesianMonoidalCategory.hom_ext <;>
+      simp [swap, IntervalCorrespondence.intervalFace, leftCylinderEndpoint]
+  let H : W.Cylinder W.sourceInclusion (T ≫ W.targetInclusion) := by
+    refine ⟨L, hI, ?_, ?_⟩
+    · apply pullback.hom_ext
+      · change _ = (eC ≫ a) ≫ pullback.fst _ _ ≫ pullback.fst φ p
+        rw [Category.assoc, hI, pullback.condition, SSet.comp_const]
+        exact CartesianMonoidalCategory.lift_snd _ _
+      · change _ = (eC ≫ a) ≫ pullback.fst _ _ ≫ pullback.snd φ p
+        rw [Category.assoc, hL, ← Category.assoc, face, Category.assoc eC, haC, h₀]
+    · apply pullback.hom_ext
+      · change _ = (T ≫ b ≫ pullback.fst _ _) ≫ pullback.fst φ p
+        rw [Category.assoc, hI, Category.assoc, Category.assoc, pullback.condition,
+          SSet.comp_const, SSet.comp_const]
+        exact CartesianMonoidalCategory.lift_snd _ _
+      · change _ = (T ≫ b ≫ pullback.fst _ _) ≫ pullback.snd φ p
+        rw [Category.assoc, hL, ← Category.assoc, face, Category.assoc T, Category.assoc b, hbC, h₁]
+  have pb := (IsPullback.of_hasPullback φ p).flip
+  have hcross (c : P _⦋0⦌) : IsCocartesianEdge W.projection
+      (IntervalCorrespondence.intervalEdge c ≫ H.hom) := by
+    apply isCocartesianEdge_of_isPullback pb
+    change IsCocartesianEdge p ((IntervalCorrespondence.intervalEdge c ≫ L) ≫ pullback.snd φ p)
+    have hs : IntervalCorrespondence.intervalEdge c ≫ swap =
+        lift (𝟙 (Δ[1] : SSet.{u})) (SSet.const c) := by
+      apply CartesianMonoidalCategory.hom_ext <;> simp [swap, IntervalCorrespondence.intervalEdge]
+    rw [Category.assoc, hL, ← Category.assoc, hs]
+    exact hc c
+  obtain ⟨j, hj, hjI, hjL, hjB⟩ := W.exists_categoricalCylinderComparison
+    (isCocartesianFibration_of_isPullback pb hp) H hcross
+  refine ⟨j, hj, hjI, ?_, ?_⟩
+  · rw [← Category.assoc, hjL]
+    exact hL
+  · rw [← Category.assoc, hjB]
+    exact (Category.assoc _ _ _).trans hbC
+
 end HABook
